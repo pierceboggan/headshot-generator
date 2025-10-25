@@ -41,8 +41,56 @@ interface GenerateContentResponse {
   };
 }
 
+interface RemixOption {
+  id: string;
+  label: string;
+  description: string;
+  promptAddition: string;
+  icon: string;
+  temperature?: number;
+  topP?: number;
+}
+
+interface GenerationConfigOverrides {
+  temperature?: number;
+  topP?: number;
+}
+
 const MODEL_NAME = "gemini-2.5-flash-image";
 const GENERATE_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
+const DEFAULT_GENERATION_CONFIG: Required<GenerationConfigOverrides> = {
+  temperature: 0.95,
+  topP: 0.9,
+};
+
+const remixOptions: RemixOption[] = [
+  {
+    id: "dramatic-lighting",
+    label: "Dramatic lighting",
+    description: "Amplify shadows and highlights for extra stage presence.",
+    icon: "💡",
+    promptAddition:
+      "Add dramatic studio lighting with crisp key lights, luminous rim lighting, and cinematic shadow falloff while keeping the subject flattering.",
+  },
+  {
+    id: "outdoor-backdrop",
+    label: "Take it outside",
+    description: "Blend in golden-hour scenery and airy ambience.",
+    icon: "🌅",
+    promptAddition:
+      "Place the portrait outdoors at golden hour with soft natural sunlight, gentle breeze movement, and a softly blurred scenic backdrop.",
+  },
+  {
+    id: "color-pop",
+    label: "Color pop",
+    description: "Push bold creative grading and polished retouching.",
+    icon: "🎨",
+    promptAddition:
+      "Embrace vibrant color grading, tasteful retouching, and artistic finishing touches for an expressive, gallery-worthy look while preserving realism.",
+    temperature: 1.05,
+    topP: 0.95,
+  },
+];
 
 const styleDetails: Record<string, StyleDetails> = {
   professional: {
@@ -190,18 +238,30 @@ let gallery: HTMLDivElement | null = null;
 let styleInfo: HTMLParagraphElement | null = null;
 let submitButton: HTMLButtonElement | null = null;
 let downloadButton: HTMLButtonElement | null = null;
+let styleShowcase: HTMLDivElement | null = null;
+let remixOptionsContainer: HTMLDivElement | null = null;
+let statusMessageEl: HTMLDivElement | null = null;
+let statusTimelineEl: HTMLDivElement | null = null;
+let statusTimelineList: HTMLOListElement | null = null;
 
 let defaultButtonLabel = "Generate my headshot";
 
 let primaryImage: GeneratedImage | null = null;
 let primaryImageLabel = "headshot";
+const styleCardElements: Record<string, HTMLButtonElement> = {};
+const styleCardPreviewElements: Record<string, HTMLSpanElement> = {};
+let remixCheckboxes: HTMLInputElement[] = [];
 
-function setStatus(message: string, variant: StatusVariant = "default") {
+let timelineInterval: number | null = null;
+let timelineMessages: string[] = [];
+let timelineSteps: HTMLLIElement[] = [];
+let timelineIndex = 0;
+
+function applyStatusVariant(variant: StatusVariant) {
   if (!statusEl) {
     return;
   }
 
-  statusEl.textContent = message;
   statusEl.classList.remove("status--error");
   statusEl.classList.remove("status--success");
   if (variant === "error") {
@@ -211,11 +271,28 @@ function setStatus(message: string, variant: StatusVariant = "default") {
   }
 }
 
+function updateStatusMessage(message: string) {
+  if (statusMessageEl) {
+    statusMessageEl.textContent = message;
+  } else if (statusEl) {
+    statusEl.textContent = message;
+  }
+}
+
+function setStatus(message: string, variant: StatusVariant = "default") {
+  applyStatusVariant(variant);
+  updateStatusMessage(message);
+}
+
 function togglePreview(show: boolean) {
   if (!previewContainer) {
     return;
   }
   previewContainer.hidden = !show;
+  if (!show) {
+    previewImage?.removeAttribute("src");
+    clearStyleShowcasePreview();
+  }
 }
 
 function toggleResults(show: boolean) {
@@ -225,10 +302,6 @@ function toggleResults(show: boolean) {
   resultsSection.hidden = !show;
 }
 
-function randomMessage(messages: string[]): string {
-  return messages[Math.floor(Math.random() * messages.length)];
-}
-
 function applyStyleTheme(style: string) {
   const details = styleDetails[style] ?? styleDetails.professional;
   // Use explicit null check so TS control-flow narrowing is clear in strict mode.
@@ -236,6 +309,7 @@ function applyStyleTheme(style: string) {
     styleInfo.textContent = `${details.emoji} ${details.description}`;
   }
   document.body.dataset.theme = details.theme;
+  highlightSelectedStyle(style);
 }
 
 function updateDownloadButton(image: GeneratedImage | null, label?: string) {
@@ -311,10 +385,241 @@ function collectGeneratedImages(resultImages: InlineDataPart[]): GeneratedImage[
   }));
 }
 
-async function requestHeadshot(apiKey: string, file: File, style: string): Promise<GeneratedImage[]> {
-  const details = styleDetails[style] ?? styleDetails.professional;
+function renderRemixControls() {
+  const container = remixOptionsContainer;
+  if (!container) {
+    return;
+  }
+
+  container.innerHTML = "";
+  remixCheckboxes = remixOptions.map((option) => {
+    const label = document.createElement("label");
+    label.className = "remix-option";
+
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = option.id;
+    input.name = "promptRemix";
+
+    const card = document.createElement("span");
+    card.className = "remix-option__card";
+
+    const icon = document.createElement("span");
+    icon.className = "remix-option__icon";
+    icon.textContent = option.icon;
+
+    const labelText = document.createElement("span");
+    labelText.className = "remix-option__label";
+    labelText.textContent = option.label;
+
+    const description = document.createElement("span");
+    description.className = "remix-option__description";
+    description.textContent = option.description;
+
+    card.append(icon, labelText, description);
+    label.append(input, card);
+    container.appendChild(label);
+
+    return input;
+  });
+}
+
+function getSelectedRemixes(): RemixOption[] {
+  if (!remixCheckboxes.length) {
+    return [];
+  }
+
+  return remixCheckboxes
+    .filter((checkbox) => checkbox.checked)
+    .map((checkbox) => remixOptions.find((option) => option.id === checkbox.value) ?? null)
+    .filter((option): option is RemixOption => Boolean(option));
+}
+
+function buildPrompt(basePrompt: string, remixes: RemixOption[]): string {
+  if (!remixes.length) {
+    return basePrompt;
+  }
+
+  const additions = remixes.map((option) => option.promptAddition).join(" ");
+  return `${basePrompt}\n\n${additions}`;
+}
+
+function buildGenerationConfig(remixes: RemixOption[]): GenerationConfigOverrides | undefined {
+  if (!remixes.length) {
+    return undefined;
+  }
+
+  const config: GenerationConfigOverrides = {};
+  remixes.forEach((option) => {
+    if (typeof option.temperature === "number") {
+      config.temperature = Math.max(config.temperature ?? DEFAULT_GENERATION_CONFIG.temperature, option.temperature);
+    }
+    if (typeof option.topP === "number") {
+      config.topP = Math.max(config.topP ?? DEFAULT_GENERATION_CONFIG.topP, option.topP);
+    }
+  });
+
+  return config;
+}
+
+function renderStyleShowcase() {
+  if (!styleShowcase) {
+    return;
+  }
+
+  styleShowcase.innerHTML = "";
+  Object.entries(styleDetails).forEach(([style, details]) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "style-card";
+    card.dataset.style = style;
+    card.dataset.theme = details.theme;
+    card.setAttribute("role", "listitem");
+    card.setAttribute("aria-pressed", "false");
+
+    const image = document.createElement("span");
+    image.className = "style-card__image";
+
+    const meta = document.createElement("span");
+    meta.className = "style-card__meta";
+
+    const labelEl = document.createElement("span");
+    labelEl.className = "style-card__label";
+    labelEl.textContent = `${details.emoji} ${details.label}`;
+
+    const description = document.createElement("span");
+    description.className = "style-card__description";
+    description.textContent = details.description;
+
+    meta.append(labelEl, description);
+    card.append(image, meta);
+
+    card.addEventListener("click", () => {
+      if (!styleSelect) {
+        return;
+      }
+      styleSelect.value = style;
+      styleSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    styleShowcase?.appendChild(card);
+    styleCardElements[style] = card;
+    styleCardPreviewElements[style] = image;
+  });
+}
+
+function highlightSelectedStyle(style: string) {
+  Object.entries(styleCardElements).forEach(([key, card]) => {
+    const isActive = key === style;
+    card.classList.toggle("style-card--active", isActive);
+    card.setAttribute("aria-pressed", isActive ? "true" : "false");
+  });
+}
+
+function updateStyleShowcasePreview(dataUrl: string) {
+  Object.values(styleCardPreviewElements).forEach((previewEl) => {
+    previewEl.style.setProperty("--sample-image", `url(${dataUrl})`);
+    previewEl.classList.add("style-card__image--has-preview");
+  });
+}
+
+function clearStyleShowcasePreview() {
+  Object.values(styleCardPreviewElements).forEach((previewEl) => {
+    previewEl.style.removeProperty("--sample-image");
+    previewEl.classList.remove("style-card__image--has-preview");
+  });
+}
+
+function updateTimelineActiveStep(index: number) {
+  timelineSteps.forEach((step, stepIndex) => {
+    if (stepIndex < index) {
+      step.classList.add("timeline__step--complete");
+    } else {
+      step.classList.remove("timeline__step--complete");
+    }
+    step.classList.toggle("timeline__step--active", stepIndex === index);
+  });
+}
+
+function startProgressTimeline(messages: string[]) {
+  const steps = messages.length ? messages : ["✨ Crafting your headshot…"];
+  applyStatusVariant("default");
+  updateStatusMessage(steps[0]);
+
+  const timelineContainer = statusTimelineEl;
+  const timelineList = statusTimelineList;
+  if (!timelineContainer || !timelineList) {
+    return;
+  }
+
+  if (timelineInterval !== null) {
+    window.clearInterval(timelineInterval);
+    timelineInterval = null;
+  }
+
+  timelineList.innerHTML = "";
+  timelineMessages = steps.slice();
+  timelineSteps = timelineMessages.map((message) => {
+    const item = document.createElement("li");
+    item.className = "timeline__step";
+    item.textContent = message;
+    timelineList.appendChild(item);
+    return item;
+  });
+  timelineIndex = 0;
+  updateTimelineActiveStep(0);
+  timelineContainer.hidden = false;
+
+  if (timelineMessages.length <= 1) {
+    return;
+  }
+
+  timelineInterval = window.setInterval(() => {
+    if (timelineIndex >= timelineMessages.length - 1) {
+      if (timelineInterval !== null) {
+        window.clearInterval(timelineInterval);
+        timelineInterval = null;
+      }
+      return;
+    }
+
+    timelineIndex += 1;
+    updateTimelineActiveStep(timelineIndex);
+    updateStatusMessage(timelineMessages[timelineIndex]);
+
+    if (timelineIndex >= timelineMessages.length - 1 && timelineInterval !== null) {
+      window.clearInterval(timelineInterval);
+      timelineInterval = null;
+    }
+  }, 2200);
+}
+
+function stopProgressTimeline() {
+  if (timelineInterval !== null) {
+    window.clearInterval(timelineInterval);
+    timelineInterval = null;
+  }
+  timelineMessages = [];
+  timelineSteps = [];
+  timelineIndex = 0;
+  if (statusTimelineEl) {
+    statusTimelineEl.hidden = true;
+  }
+  statusTimelineList?.replaceChildren();
+}
+
+async function requestHeadshot(
+  apiKey: string,
+  file: File,
+  prompt: string,
+  overrides?: GenerationConfigOverrides,
+): Promise<GeneratedImage[]> {
   const dataUrl = await readFileAsDataUrl(file);
   const base64 = extractBase64(dataUrl);
+  const generationConfig = {
+    ...DEFAULT_GENERATION_CONFIG,
+    ...overrides,
+  };
 
   const response = await fetch(
     `${GENERATE_ENDPOINT}/${MODEL_NAME}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -328,7 +633,7 @@ async function requestHeadshot(apiKey: string, file: File, style: string): Promi
           {
             role: "user",
             parts: [
-              { text: details.prompt },
+              { text: prompt },
               {
                 inlineData: {
                   mimeType: file.type || "image/jpeg",
@@ -338,10 +643,7 @@ async function requestHeadshot(apiKey: string, file: File, style: string): Promi
             ],
           },
         ],
-        generationConfig: {
-          temperature: 0.95,
-          topP: 0.9,
-        },
+        generationConfig,
       }),
     },
   );
@@ -378,14 +680,25 @@ async function requestHeadshot(apiKey: string, file: File, style: string): Promi
   return collectGeneratedImages(inlineParts);
 }
 
-function showPreview(file: File) {
-  const objectUrl = URL.createObjectURL(file);
+async function showPreview(file: File): Promise<void> {
   if (!previewImage) {
     return;
   }
-  previewImage.src = objectUrl;
-  previewImage.onload = () => URL.revokeObjectURL(objectUrl);
-  togglePreview(true);
+
+  const currentSelection = file;
+  try {
+    const dataUrl = await readFileAsDataUrl(file);
+    if (photoInput?.files?.[0] !== currentSelection) {
+      return;
+    }
+    previewImage.src = dataUrl;
+    updateStyleShowcasePreview(dataUrl);
+    togglePreview(true);
+  } catch (error) {
+    console.error(error);
+    stopProgressTimeline();
+    setStatus("We couldn't load a preview of that image.", "error");
+  }
 }
 
 function renderImages(images: GeneratedImage[], details: StyleDetails) {
@@ -423,6 +736,9 @@ function initialize() {
   apiKeyInput = document.getElementById("apiKey") as HTMLInputElement | null;
   styleSelect = document.getElementById("style") as HTMLSelectElement | null;
   statusEl = document.getElementById("status") as HTMLDivElement | null;
+  statusMessageEl = document.getElementById("statusMessage") as HTMLDivElement | null;
+  statusTimelineEl = document.getElementById("statusTimeline") as HTMLDivElement | null;
+  statusTimelineList = document.getElementById("statusTimelineSteps") as HTMLOListElement | null;
   previewContainer = document.getElementById("preview") as HTMLDivElement | null;
   previewImage = document.getElementById("previewImage") as HTMLImageElement | null;
   resultsSection = document.getElementById("results");
@@ -431,7 +747,12 @@ function initialize() {
   styleInfo = document.getElementById("styleInfo") as HTMLParagraphElement | null;
   submitButton = document.getElementById("submitButton") as HTMLButtonElement | null;
   downloadButton = document.getElementById("downloadButton") as HTMLButtonElement | null;
+  styleShowcase = document.getElementById("styleShowcase") as HTMLDivElement | null;
+  remixOptionsContainer = document.getElementById("remixOptions") as HTMLDivElement | null;
   defaultButtonLabel = submitButton?.textContent ?? defaultButtonLabel;
+
+  renderStyleShowcase();
+  renderRemixControls();
 
   photoInput?.addEventListener("change", () => {
     const file = photoInput?.files?.[0];
@@ -439,7 +760,7 @@ function initialize() {
       togglePreview(false);
       return;
     }
-    showPreview(file);
+    void showPreview(file);
   });
 
   form?.addEventListener("submit", async (event) => {
@@ -451,28 +772,36 @@ function initialize() {
     const details = styleDetails[style] ?? styleDetails.professional;
 
     if (!apiKey) {
+      stopProgressTimeline();
       setStatus("Enter a valid Google API key.", "error");
       return;
     }
 
     if (!file) {
+      stopProgressTimeline();
       setStatus("Upload a portrait image to continue.", "error");
       return;
     }
 
     applyStyleTheme(style);
     setButtonBusy(true, style);
-    setStatus(randomMessage(details.loadingMessages));
+    stopProgressTimeline();
+    startProgressTimeline(details.loadingMessages);
     toggleResults(false);
     primaryImage = null;
     updateDownloadButton(null);
 
     try {
-      const images = await requestHeadshot(apiKey, file, style);
+      const selectedRemixes = getSelectedRemixes();
+      const prompt = buildPrompt(details.prompt, selectedRemixes);
+      const generationOverrides = buildGenerationConfig(selectedRemixes);
+      const images = await requestHeadshot(apiKey, file, prompt, generationOverrides);
       renderImages(images, details);
+      stopProgressTimeline();
       setStatus(`${details.emoji} All done! Enjoy your ${details.label} headshot.`, "success");
     } catch (error) {
       console.error(error);
+      stopProgressTimeline();
       const message = error instanceof Error ? error.message : "Unexpected error.";
       setStatus(message, "error");
     } finally {
@@ -502,6 +831,7 @@ function initialize() {
   updateDownloadButton(null);
   togglePreview(false);
   toggleResults(false);
+  updateStatusMessage("");
 }
 
 if (document.readyState === "loading") {

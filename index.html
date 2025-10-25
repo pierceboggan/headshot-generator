@@ -59,6 +59,22 @@
             <p class="style-info" id="styleInfo" aria-live="polite"></p>
           </div>
 
+          <div class="field field--showcase">
+            <span class="field__label">Explore the vibes</span>
+            <p class="help">
+              Click a card to learn more about each preset and instantly switch styles.
+            </p>
+            <div class="style-showcase" id="styleShowcase" role="list"></div>
+          </div>
+
+          <fieldset class="field field--remix" id="remixControls">
+            <legend>Prompt remixes</legend>
+            <p class="help">
+              Layer optional twists onto the base prompt to tailor the final portrait.
+            </p>
+            <div class="remix-grid" id="remixOptions"></div>
+          </fieldset>
+
           <div class="field">
             <label for="photo">Upload your photo</label>
             <input type="file" id="photo" name="photo" accept="image/*" required />
@@ -71,7 +87,12 @@
           <button type="submit" class="button" id="submitButton">Generate my headshot</button>
         </form>
 
-        <div class="status" id="status" role="status" aria-live="polite"></div>
+        <div class="status" id="status" role="status" aria-live="polite">
+          <div class="status__message" id="statusMessage"></div>
+          <div class="status__timeline" id="statusTimeline" hidden>
+            <ol class="timeline__steps" id="statusTimelineSteps"></ol>
+          </div>
+        </div>
       </section>
 
       <section class="card" id="results" hidden>
