@@ -1,10 +1,3 @@
-import {
-  GoogleGenerativeAI,
-  type GenerativeModel,
-  type InlineDataPart,
-  type Part,
-} from "@google/generative-ai";
-
 type StatusVariant = "default" | "error" | "success";
 
 interface StyleDetails {
@@ -21,7 +14,35 @@ interface GeneratedImage {
   data: string;
 }
 
+interface InlineDataPart {
+  inlineData: {
+    mimeType: string;
+    data: string;
+  };
+}
+
+interface ContentPart {
+  inlineData?: InlineDataPart["inlineData"];
+}
+
+interface ContentCandidate {
+  content?: {
+    parts?: ContentPart[];
+  };
+}
+
+interface GenerateContentResponse {
+  candidates?: ContentCandidate[];
+  promptFeedback?: {
+    blockReason?: string;
+  };
+  error?: {
+    message?: string;
+  };
+}
+
 const MODEL_NAME = "gemini-2.5-flash-image";
+const GENERATE_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 
 const styleDetails: Record<string, StyleDetails> = {
   professional: {
@@ -172,8 +193,6 @@ let downloadButton: HTMLButtonElement | null = null;
 
 let defaultButtonLabel = "Generate my headshot";
 
-let cachedApiKey = "";
-let cachedModel: GenerativeModel | null = null;
 let primaryImage: GeneratedImage | null = null;
 let primaryImageLabel = "headshot";
 
@@ -212,7 +231,10 @@ function randomMessage(messages: string[]): string {
 
 function applyStyleTheme(style: string) {
   const details = styleDetails[style] ?? styleDetails.professional;
-  styleInfo?.textContent = `${details.emoji} ${details.description}`;
+  // Use explicit null check so TS control-flow narrowing is clear in strict mode.
+  if (styleInfo) {
+    styleInfo.textContent = `${details.emoji} ${details.description}`;
+  }
   document.body.dataset.theme = details.theme;
 }
 
@@ -275,12 +297,11 @@ function extractBase64(dataUrl: string): string {
   return dataUrl.substring(commaIndex + 1);
 }
 
-function isInlineDataPart(part: Part | undefined): part is InlineDataPart {
+function isInlineDataPart(part: ContentPart | undefined): part is InlineDataPart {
   if (!part) {
     return false;
   }
-  const possible = part as InlineDataPart;
-  return Boolean(possible.inlineData && possible.inlineData.data);
+  return Boolean(part.inlineData && part.inlineData.data);
 }
 
 function collectGeneratedImages(resultImages: InlineDataPart[]): GeneratedImage[] {
@@ -290,48 +311,67 @@ function collectGeneratedImages(resultImages: InlineDataPart[]): GeneratedImage[
   }));
 }
 
-function getModel(apiKey: string): GenerativeModel {
-  if (!cachedModel || cachedApiKey !== apiKey) {
-    const client = new GoogleGenerativeAI(apiKey);
-    cachedModel = client.getGenerativeModel({ model: MODEL_NAME });
-    cachedApiKey = apiKey;
-  }
-  return cachedModel;
-}
-
 async function requestHeadshot(apiKey: string, file: File, style: string): Promise<GeneratedImage[]> {
   const details = styleDetails[style] ?? styleDetails.professional;
-  const model = getModel(apiKey);
   const dataUrl = await readFileAsDataUrl(file);
   const base64 = extractBase64(dataUrl);
 
-  const result = await model.generateContent({
-    contents: [
-      {
-        role: "user",
-        parts: [
-          { text: details.prompt },
+  const response = await fetch(
+    `${GENERATE_ENDPOINT}/${MODEL_NAME}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        contents: [
           {
-            inlineData: {
-              mimeType: file.type || "image/jpeg",
-              data: base64,
-            },
+            role: "user",
+            parts: [
+              { text: details.prompt },
+              {
+                inlineData: {
+                  mimeType: file.type || "image/jpeg",
+                  data: base64,
+                },
+              },
+            ],
           },
         ],
-      },
-    ],
-    generationConfig: {
-      temperature: 0.95,
-      topP: 0.9,
+        generationConfig: {
+          temperature: 0.95,
+          topP: 0.9,
+        },
+      }),
     },
-  });
+  );
 
-  const candidates = result.response.candidates ?? [];
-  const inlineParts = candidates
+  let payload: GenerateContentResponse | null = null;
+
+  if (!response.ok) {
+    try {
+      payload = (await response.json()) as GenerateContentResponse;
+    } catch {
+      // Ignore JSON parsing issues and use generic message.
+    }
+
+    const message = payload?.error?.message
+      ? payload.error.message
+      : `Generation failed with status ${response.status}.`;
+    throw new Error(message);
+  }
+
+  payload = (await response.json()) as GenerateContentResponse;
+
+  const inlineParts = (payload.candidates ?? [])
     .flatMap((candidate) => candidate.content?.parts ?? [])
     .filter(isInlineDataPart);
 
   if (!inlineParts.length) {
+    const blockReason = payload.promptFeedback?.blockReason;
+    if (blockReason) {
+      throw new Error(`Generation blocked: ${blockReason}.`);
+    }
     throw new Error("The Gemini API did not return any images.");
   }
 
@@ -356,19 +396,22 @@ function renderImages(images: GeneratedImage[], details: StyleDetails) {
   const [first, ...rest] = images;
   primaryImage = first;
   primaryImageLabel = details.label.toLowerCase().replace(/\s+/g, "-");
-  if (!resultImage || !gallery) {
+  // Narrow DOM elements explicitly and use local constants so TypeScript recognizes they are non-null.
+  const resultImgEl = resultImage;
+  const galleryEl = gallery;
+  if (!resultImgEl || !galleryEl) {
     throw new Error("Unable to update the gallery.");
   }
-  resultImage.src = `data:${first.mimeType};base64,${first.data}`;
-  resultImage.alt = `${details.label} AI generated headshot`;
+  resultImgEl.src = `data:${first.mimeType};base64,${first.data}`;
+  resultImgEl.alt = `${details.label} AI generated headshot`;
   updateDownloadButton(first, details.label);
 
-  gallery.innerHTML = "";
+  galleryEl.innerHTML = "";
   rest.forEach((image, index) => {
     const img = document.createElement("img");
     img.src = `data:${image.mimeType};base64,${image.data}`;
     img.alt = `${details.label} alternate headshot ${index + 1}`;
-    gallery.appendChild(img);
+    galleryEl.appendChild(img);
   });
 
   toggleResults(true);

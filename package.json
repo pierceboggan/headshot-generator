@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
+    "dev": "concurrently -k \"tsc --watch --preserveWatchOutput\" \"http-server -p 5173 -c-1\"",
     "clean": "rm -rf dist"
   },
   "keywords": [
@@ -16,6 +17,8 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
+    "concurrently": "^9.2.1",
+    "http-server": "^14.1.1",
     "typescript": "^5.6.3"
   }
 }
