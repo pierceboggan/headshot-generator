@@ -230,7 +230,6 @@ async function requestHeadshot(apiKey: string, file: File, style: string): Promi
     generationConfig: {
       temperature: 0.95,
       topP: 0.9,
-      responseMimeType: "image/png",
     },
   });
 

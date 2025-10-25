@@ -193,7 +193,6 @@ async function requestHeadshot(apiKey, file, style) {
         generationConfig: {
             temperature: 0.95,
             topP: 0.9,
-            responseMimeType: "image/png",
         },
     });
     const candidates = (_b = result.response.candidates) !== null && _b !== void 0 ? _b : [];
