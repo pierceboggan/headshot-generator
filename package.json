@@ -1,7 +1,7 @@
 {
   "name": "generate-headshot",
   "version": "1.0.0",
-  "description": "Static TypeScript site for generating themed headshots via Google's Nano Banana API.",
+  "description": "Static TypeScript site for generating polished AI headshots with Google Gemini.",
   "type": "module",
   "scripts": {
     "build": "tsc",
@@ -11,7 +11,7 @@
     "typescript",
     "headshot",
     "google",
-    "nano-banana"
+    "gemini"
   ],
   "author": "",
   "license": "MIT",

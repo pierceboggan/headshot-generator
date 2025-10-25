@@ -75,20 +75,6 @@ body::after {
   pointer-events: none;
 }
 
-.hero__tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.9rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 0.4rem 0.9rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.55);
-  color: var(--accent);
-  font-weight: 600;
-}
-
 .hero h1 {
   margin: 0.6rem 0 0.8rem;
   font-size: clamp(2.4rem, 6vw, 3.4rem);
@@ -127,6 +113,7 @@ input[type="password"],
 input[type="file"],
 select {
   font: inherit;
+  width: 100%;
   padding: 0.85rem 1.1rem;
   border-radius: 16px;
   border: 2px solid transparent;
@@ -142,6 +129,23 @@ button:focus {
   outline: none;
   border-color: var(--accent-secondary);
   box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.select {
+  position: relative;
+  display: block;
+}
+
+.select select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  width: 100%;
+  padding-right: 3rem;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg width='20' height='12' viewBox='0 0 20 12' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 2.5L10 9.5L18 2.5' stroke='%236366f1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1.1rem center;
 }
 
 .style-info {
@@ -180,9 +184,47 @@ button:focus {
   box-shadow: none;
 }
 
+.button--secondary {
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--accent);
+  border: 2px solid var(--accent);
+}
+
+.button--secondary:hover {
+  box-shadow: 0 12px 28px rgba(99, 102, 241, 0.25);
+}
+
 .button--loading::after {
   content: "⏳";
   font-size: 1.1rem;
+}
+
+input[type="file"] {
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button {
+  border: none;
+  padding: 0.7rem 1.4rem;
+  margin-right: 1rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+}
+
+input[type="file"]::file-selector-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(99, 102, 241, 0.28);
+}
+
+input[type="file"]:disabled::file-selector-button {
+  cursor: not-allowed;
+  filter: saturate(0.8);
+  transform: none;
+  box-shadow: none;
 }
 
 .help {
@@ -251,15 +293,6 @@ button:focus {
   width: 100%;
   border-radius: 20px;
   box-shadow: 0 16px 34px rgba(15, 23, 42, 0.18);
-}
-
-.info ol {
-  padding-left: 1.6rem;
-}
-
-.info a {
-  color: var(--accent);
-  font-weight: 600;
 }
 
 @media (max-width: 720px) {
@@ -336,4 +369,39 @@ body[data-theme="professional"] {
   --accent-secondary: #22d3ee;
   --accent-soft: rgba(99, 102, 241, 0.12);
   --accent-border: rgba(99, 102, 241, 0.35);
+}
+
+body[data-theme="cinematic"] {
+  --accent: #f97316;
+  --accent-secondary: #fb7185;
+  --accent-soft: rgba(249, 115, 22, 0.16);
+  --accent-border: rgba(249, 115, 22, 0.4);
+}
+
+body[data-theme="editorial"] {
+  --accent: #1d4ed8;
+  --accent-secondary: #facc15;
+  --accent-soft: rgba(29, 78, 216, 0.16);
+  --accent-border: rgba(29, 78, 216, 0.45);
+}
+
+body[data-theme="artdeco"] {
+  --accent: #d946ef;
+  --accent-secondary: #fde68a;
+  --accent-soft: rgba(217, 70, 239, 0.16);
+  --accent-border: rgba(217, 70, 239, 0.45);
+}
+
+body[data-theme="lifestyle"] {
+  --accent: #0ea5e9;
+  --accent-secondary: #22c55e;
+  --accent-soft: rgba(14, 165, 233, 0.18);
+  --accent-border: rgba(14, 165, 233, 0.45);
+}
+
+body[data-theme="fantasy"] {
+  --accent: #a855f7;
+  --accent-secondary: #f472b6;
+  --accent-soft: rgba(168, 85, 247, 0.18);
+  --accent-border: rgba(168, 85, 247, 0.45);
 }

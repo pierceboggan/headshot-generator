@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Banana Headshot Party</title>
+    <title>AI Headshot Studio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -15,11 +15,10 @@
   <body>
     <main class="page">
       <header class="hero">
-        <span class="hero__tag">🍌 nano banana lab</span>
-        <h1>Headshot Party Generator</h1>
+        <h1>Generate a polished AI headshot</h1>
         <p>
-          Upload a selfie, pick a vibe, and let Google's Nano Banana model remix your look
-          with playful, themed AI portraits.
+          Upload a selfie, choose a style, and let Google Gemini transform it into a
+          professional portrait you can use anywhere.
         </p>
       </header>
 
@@ -36,19 +35,27 @@
               required
             />
             <p class="help">
-              Your key is only used in your browser. It is not stored or sent anywhere else.
+              Your key is sent securely to Google Gemini to generate your image. It is never
+              stored on this site.
             </p>
           </div>
 
           <div class="field">
             <label for="style">Choose a style</label>
-            <select id="style" name="style">
-              <option value="professional">Professional Sparkle</option>
-              <option value="80s">Retro 80s Neon</option>
-              <option value="vacation">Vacation Vibes</option>
-              <option value="1800s">1800s Portrait</option>
-              <option value="cyberpunk">Cyberpunk Glow</option>
-            </select>
+            <div class="select">
+              <select id="style" name="style">
+                <option value="professional">Professional Studio</option>
+                <option value="cinematic">Cinematic Spotlight</option>
+                <option value="editorial">Editorial Magazine</option>
+                <option value="artdeco">Art Deco Glam</option>
+                <option value="lifestyle">Outdoor Lifestyle</option>
+                <option value="fantasy">Fantasy Royalty</option>
+                <option value="80s">Retro 80s Neon</option>
+                <option value="vacation">Vacation Vibes</option>
+                <option value="1800s">1800s Portrait</option>
+                <option value="cyberpunk">Cyberpunk Glow</option>
+              </select>
+            </div>
             <p class="style-info" id="styleInfo" aria-live="polite"></p>
           </div>
 
@@ -70,27 +77,14 @@
       <section class="card" id="results" hidden>
         <h2>Your AI headshot</h2>
         <p class="help">
-          Right-click or long-press the image to download it. If you requested multiple
-          styles, check the gallery below.
+          Use the download button to save your favorite result. Alternate looks appear in the
+          gallery below.
         </p>
         <img id="resultImage" class="result" alt="AI generated headshot" />
+        <button type="button" class="button button--secondary" id="downloadButton" hidden>
+          Download headshot
+        </button>
         <div id="gallery" class="gallery"></div>
-      </section>
-
-      <section class="card info">
-        <h2>How it works</h2>
-          <ol>
-            <li>Provide a Google API key with access to the Gemini image generation models.</li>
-            <li>Upload a clear photo of yourself facing the camera.</li>
-            <li>Pick a target style and submit. Processing usually finishes in a few seconds.</li>
-          </ol>
-        <p>
-          Need help enabling the API? Visit the
-          <a href="https://ai.google.dev/gemini-api/docs/get-started" target="_blank" rel="noreferrer noopener">
-            Gemini developer quickstart
-          </a>
-            and enable the <strong>Gemini</strong> image endpoint.
-        </p>
       </section>
     </main>
 
