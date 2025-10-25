@@ -156,21 +156,21 @@ const styleDetails: Record<string, StyleDetails> = {
   },
 };
 
-const form = document.getElementById("headshotForm") as HTMLFormElement;
-const photoInput = document.getElementById("photo") as HTMLInputElement;
-const apiKeyInput = document.getElementById("apiKey") as HTMLInputElement;
-const styleSelect = document.getElementById("style") as HTMLSelectElement;
-const statusEl = document.getElementById("status") as HTMLDivElement;
-const previewContainer = document.getElementById("preview") as HTMLDivElement;
-const previewImage = document.getElementById("previewImage") as HTMLImageElement;
-const resultsSection = document.getElementById("results") as HTMLElement;
-const resultImage = document.getElementById("resultImage") as HTMLImageElement;
-const gallery = document.getElementById("gallery") as HTMLDivElement;
-const styleInfo = document.getElementById("styleInfo") as HTMLParagraphElement;
-const submitButton = document.getElementById("submitButton") as HTMLButtonElement;
-const downloadButton = document.getElementById("downloadButton") as HTMLButtonElement;
+let form: HTMLFormElement | null = null;
+let photoInput: HTMLInputElement | null = null;
+let apiKeyInput: HTMLInputElement | null = null;
+let styleSelect: HTMLSelectElement | null = null;
+let statusEl: HTMLDivElement | null = null;
+let previewContainer: HTMLDivElement | null = null;
+let previewImage: HTMLImageElement | null = null;
+let resultsSection: HTMLElement | null = null;
+let resultImage: HTMLImageElement | null = null;
+let gallery: HTMLDivElement | null = null;
+let styleInfo: HTMLParagraphElement | null = null;
+let submitButton: HTMLButtonElement | null = null;
+let downloadButton: HTMLButtonElement | null = null;
 
-const defaultButtonLabel = submitButton?.textContent ?? "Generate my headshot";
+let defaultButtonLabel = "Generate my headshot";
 
 let cachedApiKey = "";
 let cachedModel: GenerativeModel | null = null;
@@ -178,6 +178,10 @@ let primaryImage: GeneratedImage | null = null;
 let primaryImageLabel = "headshot";
 
 function setStatus(message: string, variant: StatusVariant = "default") {
+  if (!statusEl) {
+    return;
+  }
+
   statusEl.textContent = message;
   statusEl.classList.remove("status--error");
   statusEl.classList.remove("status--success");
@@ -189,10 +193,16 @@ function setStatus(message: string, variant: StatusVariant = "default") {
 }
 
 function togglePreview(show: boolean) {
+  if (!previewContainer) {
+    return;
+  }
   previewContainer.hidden = !show;
 }
 
 function toggleResults(show: boolean) {
+  if (!resultsSection) {
+    return;
+  }
   resultsSection.hidden = !show;
 }
 
@@ -202,9 +212,7 @@ function randomMessage(messages: string[]): string {
 
 function applyStyleTheme(style: string) {
   const details = styleDetails[style] ?? styleDetails.professional;
-  if (styleInfo) {
-    styleInfo.textContent = `${details.emoji} ${details.description}`;
-  }
+  styleInfo?.textContent = `${details.emoji} ${details.description}`;
   document.body.dataset.theme = details.theme;
 }
 
@@ -332,6 +340,9 @@ async function requestHeadshot(apiKey: string, file: File, style: string): Promi
 
 function showPreview(file: File) {
   const objectUrl = URL.createObjectURL(file);
+  if (!previewImage) {
+    return;
+  }
   previewImage.src = objectUrl;
   previewImage.onload = () => URL.revokeObjectURL(objectUrl);
   togglePreview(true);
@@ -345,6 +356,9 @@ function renderImages(images: GeneratedImage[], details: StyleDetails) {
   const [first, ...rest] = images;
   primaryImage = first;
   primaryImageLabel = details.label.toLowerCase().replace(/\s+/g, "-");
+  if (!resultImage || !gallery) {
+    throw new Error("Unable to update the gallery.");
+  }
   resultImage.src = `data:${first.mimeType};base64,${first.data}`;
   resultImage.alt = `${details.label} AI generated headshot`;
   updateDownloadButton(first, details.label);
@@ -360,70 +374,95 @@ function renderImages(images: GeneratedImage[], details: StyleDetails) {
   toggleResults(true);
 }
 
-photoInput.addEventListener("change", () => {
-  const file = photoInput.files?.[0];
-  if (!file) {
-    togglePreview(false);
-    return;
-  }
-  showPreview(file);
-});
+function initialize() {
+  form = document.getElementById("headshotForm") as HTMLFormElement | null;
+  photoInput = document.getElementById("photo") as HTMLInputElement | null;
+  apiKeyInput = document.getElementById("apiKey") as HTMLInputElement | null;
+  styleSelect = document.getElementById("style") as HTMLSelectElement | null;
+  statusEl = document.getElementById("status") as HTMLDivElement | null;
+  previewContainer = document.getElementById("preview") as HTMLDivElement | null;
+  previewImage = document.getElementById("previewImage") as HTMLImageElement | null;
+  resultsSection = document.getElementById("results");
+  resultImage = document.getElementById("resultImage") as HTMLImageElement | null;
+  gallery = document.getElementById("gallery") as HTMLDivElement | null;
+  styleInfo = document.getElementById("styleInfo") as HTMLParagraphElement | null;
+  submitButton = document.getElementById("submitButton") as HTMLButtonElement | null;
+  downloadButton = document.getElementById("downloadButton") as HTMLButtonElement | null;
+  defaultButtonLabel = submitButton?.textContent ?? defaultButtonLabel;
 
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
+  photoInput?.addEventListener("change", () => {
+    const file = photoInput?.files?.[0];
+    if (!file) {
+      togglePreview(false);
+      return;
+    }
+    showPreview(file);
+  });
 
-  const apiKey = apiKeyInput.value.trim();
-  const file = photoInput.files?.[0];
-  const style = styleSelect.value;
-  const details = styleDetails[style] ?? styleDetails.professional;
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
 
-  if (!apiKey) {
-    setStatus("Enter a valid Google API key.", "error");
-    return;
-  }
+    const apiKey = apiKeyInput?.value.trim() ?? "";
+    const file = photoInput?.files?.[0];
+    const style = styleSelect?.value ?? "professional";
+    const details = styleDetails[style] ?? styleDetails.professional;
 
-  if (!file) {
-    setStatus("Upload a portrait image to continue.", "error");
-    return;
-  }
+    if (!apiKey) {
+      setStatus("Enter a valid Google API key.", "error");
+      return;
+    }
 
-  applyStyleTheme(style);
-  setButtonBusy(true, style);
-  setStatus(randomMessage(details.loadingMessages));
-  toggleResults(false);
-  primaryImage = null;
+    if (!file) {
+      setStatus("Upload a portrait image to continue.", "error");
+      return;
+    }
+
+    applyStyleTheme(style);
+    setButtonBusy(true, style);
+    setStatus(randomMessage(details.loadingMessages));
+    toggleResults(false);
+    primaryImage = null;
+    updateDownloadButton(null);
+
+    try {
+      const images = await requestHeadshot(apiKey, file, style);
+      renderImages(images, details);
+      setStatus(`${details.emoji} All done! Enjoy your ${details.label} headshot.`, "success");
+    } catch (error) {
+      console.error(error);
+      const message = error instanceof Error ? error.message : "Unexpected error.";
+      setStatus(message, "error");
+    } finally {
+      setButtonBusy(false, style);
+    }
+  });
+
+  styleSelect?.addEventListener("change", () => {
+    applyStyleTheme(styleSelect?.value ?? "professional");
+  });
+
+  downloadButton?.addEventListener("click", () => {
+    if (!primaryImage) {
+      return;
+    }
+
+    const link = document.createElement("a");
+    link.href = `data:${primaryImage.mimeType};base64,${primaryImage.data}`;
+    const extension = primaryImage.mimeType.split("/")[1] ?? "png";
+    link.download = `ai-headshot-${primaryImageLabel}.${extension}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  });
+
+  applyStyleTheme(styleSelect?.value ?? "professional");
   updateDownloadButton(null);
+  togglePreview(false);
+  toggleResults(false);
+}
 
-  try {
-    const images = await requestHeadshot(apiKey, file, style);
-    renderImages(images, details);
-    setStatus(`${details.emoji} All done! Enjoy your ${details.label} headshot.`, "success");
-  } catch (error) {
-    console.error(error);
-    const message = error instanceof Error ? error.message : "Unexpected error.";
-    setStatus(message, "error");
-  } finally {
-    setButtonBusy(false, style);
-  }
-});
-
-styleSelect.addEventListener("change", () => {
-  applyStyleTheme(styleSelect.value);
-});
-
-applyStyleTheme(styleSelect.value);
-updateDownloadButton(null);
-
-downloadButton?.addEventListener("click", () => {
-  if (!primaryImage) {
-    return;
-  }
-
-  const link = document.createElement("a");
-  link.href = `data:${primaryImage.mimeType};base64,${primaryImage.data}`;
-  const extension = primaryImage.mimeType.split("/")[1] ?? "png";
-  link.download = `ai-headshot-${primaryImageLabel}.${extension}`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-});
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initialize);
+} else {
+  initialize();
+}
