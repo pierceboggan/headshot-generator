@@ -1,7 +1,6 @@
-"use strict";
 var _a;
-const apiHost = "https://generativelanguage.googleapis.com";
-const modelPath = "/v1beta/models/nano-banana-headshot-001:generate";
+import { GoogleGenerativeAI, } from "@google/generative-ai";
+const MODEL_NAME = "gemini-2.5-flash-image";
 const styleDetails = {
     professional: {
         label: "Professional Sparkle",
@@ -13,6 +12,7 @@ const styleDetails = {
             "📸 Adjusting the softbox for maximum charisma…",
             "🪄 Adding just the right level of executive glitter…",
         ],
+        prompt: "You are an imaginative portrait retoucher. Transform the provided person into a high-end corporate headshot that still keeps playful energy. Maintain their identity, preserve skin tone, and keep clothing natural. Use diffused studio lighting, a softly blurred background with hints of celebratory sparkle, and a crisp, modern finish.",
     },
     "80s": {
         label: "Retro 80s Neon",
@@ -24,6 +24,7 @@ const styleDetails = {
             "🕺 Cranking the neon fog machines…",
             "📼 Rewinding your VHS glam montage…",
         ],
+        prompt: "Create a vibrant 1980s-inspired studio portrait of the uploaded person. Keep their facial structure and expression recognizable. Style the scene with neon gradients, laser beams, and glam lighting straight from an 80s mall studio session. Embrace bold colors, soft airbrushed finishes, and playful accessories that match the decade.",
     },
     vacation: {
         label: "Vacation Vibes",
@@ -35,6 +36,7 @@ const styleDetails = {
             "🍹 Blending a pixel-perfect piña colada…",
             "🌊 Timing the golden-hour ocean sparkle…",
         ],
+        prompt: "Turn the person in the reference image into a joyful vacation postcard portrait. Keep them instantly recognizable. Surround them with tropical sunlight, turquoise water, and lush greenery. Add playful wardrobe touches like breezy resort wear, sunglasses, or bright accessories. Capture relaxed happiness and saturated holiday colors.",
     },
     "1800s": {
         label: "1800s Portrait",
@@ -46,6 +48,7 @@ const styleDetails = {
             "🖼️ Adjusting the velvet drapery backdrop…",
             "🪶 Signing your portrait with a quill flourish…",
         ],
+        prompt: "Reimagine the provided person as an 1800s oil painting. Preserve their unique facial features and expression. Use painterly brush strokes, rich warm lighting, and a dramatic museum-style backdrop. Dress them in period-appropriate attire with ornate detailing, and finish the portrait with subtle canvas texture and vignette lighting.",
     },
     cyberpunk: {
         label: "Cyberpunk Glow",
@@ -57,6 +60,7 @@ const styleDetails = {
             "🤖 Calibrating visor reflections…",
             "💾 Uploading futuristic glam shaders…",
         ],
+        prompt: "Render the uploaded person as a cinematic cyberpunk hero. Maintain their identity while giving them futuristic styling. Bathe the portrait in holographic lighting, neon reflections, and rainy city ambience. Incorporate high-tech wardrobe or accessories and dramatic contrast, as if captured in a neon-lit alleyway.",
     },
 };
 const form = document.getElementById("headshotForm");
@@ -72,6 +76,8 @@ const gallery = document.getElementById("gallery");
 const styleInfo = document.getElementById("styleInfo");
 const submitButton = document.getElementById("submitButton");
 const defaultButtonLabel = (_a = submitButton === null || submitButton === void 0 ? void 0 : submitButton.textContent) !== null && _a !== void 0 ? _a : "Generate my headshot";
+let cachedApiKey = "";
+let cachedModel = null;
 function setStatus(message, variant = "default") {
     statusEl.textContent = message;
     statusEl.classList.remove("status--error");
@@ -142,23 +148,62 @@ function extractBase64(dataUrl) {
     }
     return dataUrl.substring(commaIndex + 1);
 }
-async function requestHeadshot(apiKey, payload) {
-    var _a, _b;
-    const url = new URL(modelPath, apiHost);
-    url.searchParams.set("key", apiKey);
-    const response = await fetch(url.toString(), {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-    });
-    const json = (await response.json());
-    if (!response.ok) {
-        const errorMessage = (_b = (_a = json === null || json === void 0 ? void 0 : json.error) === null || _a === void 0 ? void 0 : _a.message) !== null && _b !== void 0 ? _b : response.statusText;
-        throw new Error(errorMessage || "Headshot generation failed.");
+function isInlineDataPart(part) {
+    if (!part) {
+        return false;
     }
-    return json;
+    const possible = part;
+    return Boolean(possible.inlineData && possible.inlineData.data);
+}
+function collectGeneratedImages(resultImages) {
+    return resultImages.map((part) => ({
+        mimeType: part.inlineData.mimeType,
+        data: part.inlineData.data,
+    }));
+}
+function getModel(apiKey) {
+    if (!cachedModel || cachedApiKey !== apiKey) {
+        const client = new GoogleGenerativeAI(apiKey);
+        cachedModel = client.getGenerativeModel({ model: MODEL_NAME });
+        cachedApiKey = apiKey;
+    }
+    return cachedModel;
+}
+async function requestHeadshot(apiKey, file, style) {
+    var _a, _b;
+    const details = (_a = styleDetails[style]) !== null && _a !== void 0 ? _a : styleDetails.professional;
+    const model = getModel(apiKey);
+    const dataUrl = await readFileAsDataUrl(file);
+    const base64 = extractBase64(dataUrl);
+    const result = await model.generateContent({
+        contents: [
+            {
+                role: "user",
+                parts: [
+                    { text: details.prompt },
+                    {
+                        inlineData: {
+                            mimeType: file.type || "image/jpeg",
+                            data: base64,
+                        },
+                    },
+                ],
+            },
+        ],
+        generationConfig: {
+            temperature: 0.95,
+            topP: 0.9,
+            responseMimeType: "image/png",
+        },
+    });
+    const candidates = (_b = result.response.candidates) !== null && _b !== void 0 ? _b : [];
+    const inlineParts = candidates
+        .flatMap((candidate) => { var _a, _b; return (_b = (_a = candidate.content) === null || _a === void 0 ? void 0 : _a.parts) !== null && _b !== void 0 ? _b : []; })
+        .filter(isInlineDataPart);
+    if (!inlineParts.length) {
+        throw new Error("The Gemini API did not return any images.");
+    }
+    return collectGeneratedImages(inlineParts);
 }
 function showPreview(file) {
     const objectUrl = URL.createObjectURL(file);
@@ -168,7 +213,7 @@ function showPreview(file) {
 }
 function renderImages(images) {
     if (!images.length) {
-        throw new Error("The Nano Banana API did not return any images.");
+        throw new Error("The Gemini API did not return any images.");
     }
     const [first, ...rest] = images;
     resultImage.src = `data:${first.mimeType};base64,${first.data}`;
@@ -192,7 +237,7 @@ photoInput.addEventListener("change", () => {
     showPreview(file);
 });
 form.addEventListener("submit", async (event) => {
-    var _a, _b, _c;
+    var _a, _b;
     event.preventDefault();
     const apiKey = apiKeyInput.value.trim();
     const file = (_a = photoInput.files) === null || _a === void 0 ? void 0 : _a[0];
@@ -211,23 +256,9 @@ form.addEventListener("submit", async (event) => {
     setStatus(randomMessage(details.loadingMessages));
     toggleResults(false);
     try {
-        const dataUrl = await readFileAsDataUrl(file);
-        const base64 = extractBase64(dataUrl);
-        const payload = {
-            style,
-            reference: {
-                mimeType: file.type || "image/jpeg",
-                data: base64,
-            },
-            guidanceScale: 1.35,
-        };
-        const response = await requestHeadshot(apiKey, payload);
-        const images = (_c = response.images) !== null && _c !== void 0 ? _c : [];
+        const images = await requestHeadshot(apiKey, file, style);
         renderImages(images);
-        const timing = response.processingTimeMs
-            ? ` (processed in ${(response.processingTimeMs / 1000).toFixed(1)}s)`
-            : "";
-        setStatus(`${details.emoji} All done! Enjoy your ${details.label} headshot${timing}.`, "success");
+        setStatus(`${details.emoji} All done! Enjoy your ${details.label} headshot.`, "success");
     }
     catch (error) {
         console.error(error);

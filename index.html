@@ -79,21 +79,28 @@
 
       <section class="card info">
         <h2>How it works</h2>
-        <ol>
-          <li>Provide a Google API key with access to the Nano Banana image generation model.</li>
-          <li>Upload a clear photo of yourself facing the camera.</li>
-          <li>Pick a target style and submit. Processing usually finishes in a few seconds.</li>
-        </ol>
+          <ol>
+            <li>Provide a Google API key with access to the Gemini image generation models.</li>
+            <li>Upload a clear photo of yourself facing the camera.</li>
+            <li>Pick a target style and submit. Processing usually finishes in a few seconds.</li>
+          </ol>
         <p>
           Need help enabling the API? Visit the
           <a href="https://ai.google.dev/gemini-api/docs/get-started" target="_blank" rel="noreferrer noopener">
             Gemini developer quickstart
           </a>
-          and enable the <strong>Nano Banana</strong> image endpoint.
+            and enable the <strong>Gemini</strong> image endpoint.
         </p>
       </section>
     </main>
 
+    <script type="importmap">
+      {
+        "imports": {
+          "@google/generative-ai": "https://esm.sh/@google/generative-ai?target=es2020"
+        }
+      }
+    </script>
     <script type="module" src="dist/main.js"></script>
   </body>
 </html>

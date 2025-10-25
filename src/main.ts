@@ -1,34 +1,9 @@
-interface InlineImage {
-  mimeType: string;
-  data: string; // base64 string
-}
-
-interface NanoBananaRequest {
-  style: string;
-  reference: InlineImage;
-  guidanceScale?: number;
-  negativePrompt?: string;
-}
-
-interface NanoBananaResponseImage {
-  mimeType: string;
-  data: string; // base64 encoded image bytes
-  width?: number;
-  height?: number;
-}
-
-interface NanoBananaResponse {
-  images?: NanoBananaResponseImage[];
-  processingTimeMs?: number;
-  warnings?: string[];
-  error?: {
-    message: string;
-    status?: string;
-  };
-}
-
-const apiHost = "https://generativelanguage.googleapis.com";
-const modelPath = "/v1beta/models/nano-banana-headshot-001:generate";
+import {
+  GoogleGenerativeAI,
+  type GenerativeModel,
+  type InlineDataPart,
+  type Part,
+} from "@google/generative-ai";
 
 type StatusVariant = "default" | "error" | "success";
 
@@ -38,7 +13,15 @@ interface StyleDetails {
   description: string;
   theme: string;
   loadingMessages: string[];
+  prompt: string;
 }
+
+interface GeneratedImage {
+  mimeType: string;
+  data: string;
+}
+
+const MODEL_NAME = "gemini-2.5-flash-image";
 
 const styleDetails: Record<string, StyleDetails> = {
   professional: {
@@ -51,6 +34,8 @@ const styleDetails: Record<string, StyleDetails> = {
       "📸 Adjusting the softbox for maximum charisma…",
       "🪄 Adding just the right level of executive glitter…",
     ],
+    prompt:
+      "You are an imaginative portrait retoucher. Transform the provided person into a high-end corporate headshot that still keeps playful energy. Maintain their identity, preserve skin tone, and keep clothing natural. Use diffused studio lighting, a softly blurred background with hints of celebratory sparkle, and a crisp, modern finish.",
   },
   "80s": {
     label: "Retro 80s Neon",
@@ -62,6 +47,8 @@ const styleDetails: Record<string, StyleDetails> = {
       "🕺 Cranking the neon fog machines…",
       "📼 Rewinding your VHS glam montage…",
     ],
+    prompt:
+      "Create a vibrant 1980s-inspired studio portrait of the uploaded person. Keep their facial structure and expression recognizable. Style the scene with neon gradients, laser beams, and glam lighting straight from an 80s mall studio session. Embrace bold colors, soft airbrushed finishes, and playful accessories that match the decade.",
   },
   vacation: {
     label: "Vacation Vibes",
@@ -73,6 +60,8 @@ const styleDetails: Record<string, StyleDetails> = {
       "🍹 Blending a pixel-perfect piña colada…",
       "🌊 Timing the golden-hour ocean sparkle…",
     ],
+    prompt:
+      "Turn the person in the reference image into a joyful vacation postcard portrait. Keep them instantly recognizable. Surround them with tropical sunlight, turquoise water, and lush greenery. Add playful wardrobe touches like breezy resort wear, sunglasses, or bright accessories. Capture relaxed happiness and saturated holiday colors.",
   },
   "1800s": {
     label: "1800s Portrait",
@@ -84,6 +73,8 @@ const styleDetails: Record<string, StyleDetails> = {
       "🖼️ Adjusting the velvet drapery backdrop…",
       "🪶 Signing your portrait with a quill flourish…",
     ],
+    prompt:
+      "Reimagine the provided person as an 1800s oil painting. Preserve their unique facial features and expression. Use painterly brush strokes, rich warm lighting, and a dramatic museum-style backdrop. Dress them in period-appropriate attire with ornate detailing, and finish the portrait with subtle canvas texture and vignette lighting.",
   },
   cyberpunk: {
     label: "Cyberpunk Glow",
@@ -95,6 +86,8 @@ const styleDetails: Record<string, StyleDetails> = {
       "🤖 Calibrating visor reflections…",
       "💾 Uploading futuristic glam shaders…",
     ],
+    prompt:
+      "Render the uploaded person as a cinematic cyberpunk hero. Maintain their identity while giving them futuristic styling. Bathe the portrait in holographic lighting, neon reflections, and rainy city ambience. Incorporate high-tech wardrobe or accessories and dramatic contrast, as if captured in a neon-lit alleyway.",
   },
 };
 
@@ -112,6 +105,9 @@ const styleInfo = document.getElementById("styleInfo") as HTMLParagraphElement;
 const submitButton = document.getElementById("submitButton") as HTMLButtonElement;
 
 const defaultButtonLabel = submitButton?.textContent ?? "Generate my headshot";
+
+let cachedApiKey = "";
+let cachedModel: GenerativeModel | null = null;
 
 function setStatus(message: string, variant: StatusVariant = "default") {
   statusEl.textContent = message;
@@ -186,26 +182,68 @@ function extractBase64(dataUrl: string): string {
   return dataUrl.substring(commaIndex + 1);
 }
 
-async function requestHeadshot(apiKey: string, payload: NanoBananaRequest): Promise<NanoBananaResponse> {
-  const url = new URL(modelPath, apiHost);
-  url.searchParams.set("key", apiKey);
+function isInlineDataPart(part: Part | undefined): part is InlineDataPart {
+  if (!part) {
+    return false;
+  }
+  const possible = part as InlineDataPart;
+  return Boolean(possible.inlineData && possible.inlineData.data);
+}
 
-  const response = await fetch(url.toString(), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
+function collectGeneratedImages(resultImages: InlineDataPart[]): GeneratedImage[] {
+  return resultImages.map((part) => ({
+    mimeType: part.inlineData.mimeType,
+    data: part.inlineData.data,
+  }));
+}
+
+function getModel(apiKey: string): GenerativeModel {
+  if (!cachedModel || cachedApiKey !== apiKey) {
+    const client = new GoogleGenerativeAI(apiKey);
+    cachedModel = client.getGenerativeModel({ model: MODEL_NAME });
+    cachedApiKey = apiKey;
+  }
+  return cachedModel;
+}
+
+async function requestHeadshot(apiKey: string, file: File, style: string): Promise<GeneratedImage[]> {
+  const details = styleDetails[style] ?? styleDetails.professional;
+  const model = getModel(apiKey);
+  const dataUrl = await readFileAsDataUrl(file);
+  const base64 = extractBase64(dataUrl);
+
+  const result = await model.generateContent({
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: details.prompt },
+          {
+            inlineData: {
+              mimeType: file.type || "image/jpeg",
+              data: base64,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.95,
+      topP: 0.9,
+      responseMimeType: "image/png",
     },
-    body: JSON.stringify(payload),
   });
 
-  const json = (await response.json()) as NanoBananaResponse;
+  const candidates = result.response.candidates ?? [];
+  const inlineParts = candidates
+    .flatMap((candidate) => candidate.content?.parts ?? [])
+    .filter(isInlineDataPart);
 
-  if (!response.ok) {
-    const errorMessage = json?.error?.message ?? response.statusText;
-    throw new Error(errorMessage || "Headshot generation failed.");
+  if (!inlineParts.length) {
+    throw new Error("The Gemini API did not return any images.");
   }
 
-  return json;
+  return collectGeneratedImages(inlineParts);
 }
 
 function showPreview(file: File) {
@@ -215,9 +253,9 @@ function showPreview(file: File) {
   togglePreview(true);
 }
 
-function renderImages(images: NanoBananaResponseImage[]) {
+function renderImages(images: GeneratedImage[]) {
   if (!images.length) {
-    throw new Error("The Nano Banana API did not return any images.");
+    throw new Error("The Gemini API did not return any images.");
   }
 
   const [first, ...rest] = images;
@@ -268,26 +306,9 @@ form.addEventListener("submit", async (event) => {
   toggleResults(false);
 
   try {
-    const dataUrl = await readFileAsDataUrl(file);
-    const base64 = extractBase64(dataUrl);
-
-    const payload: NanoBananaRequest = {
-      style,
-      reference: {
-        mimeType: file.type || "image/jpeg",
-        data: base64,
-      },
-      guidanceScale: 1.35,
-    };
-
-    const response = await requestHeadshot(apiKey, payload);
-    const images = response.images ?? [];
+    const images = await requestHeadshot(apiKey, file, style);
     renderImages(images);
-
-    const timing = response.processingTimeMs
-      ? ` (processed in ${(response.processingTimeMs / 1000).toFixed(1)}s)`
-      : "";
-    setStatus(`${details.emoji} All done! Enjoy your ${details.label} headshot${timing}.`, "success");
+    setStatus(`${details.emoji} All done! Enjoy your ${details.label} headshot.`, "success");
   } catch (error) {
     console.error(error);
     const message = error instanceof Error ? error.message : "Unexpected error.";

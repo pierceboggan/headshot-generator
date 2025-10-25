@@ -18,10 +18,10 @@ A lightweight TypeScript front-end that lets you upload a selfie, choose a vibe 
 
 ## Using the app
 
-1. Grab a Google API key with access to the Nano Banana headshot model.
+1. Grab a Google AI Studio key with access to the Gemini image models (the demo targets `gemini-2.5-flash-image`).
 2. Open `index.html` from GitHub Pages (or locally).
 3. Drop in your API key, pick a style, upload your selfie, and click **Generate my headshot**.
-4. Watch the playful status updates while Nano Banana works, then grab the primary result or any alternates from the gallery.
+4. Watch the playful status updates while Gemini works, then grab the primary result or any alternates from the gallery.
 
 ## Customisation tips
 
@@ -31,6 +31,6 @@ A lightweight TypeScript front-end that lets you upload a selfie, choose a vibe 
 
 ## Development notes
 
-- The site is framework-free and only depends on the browser Fetch API.
+- The site is framework-free and pulls in the official `@google/generative-ai` SDK via an import map, so it works on GitHub Pages without bundlers.
 - `src/main.ts` contains full TypeScript with strict null checks. `dist/main.js` mirrors the compiled output so GitHub Pages can serve it immediately.
 - Remember to keep your Google API key private—it's never persisted by this app.
