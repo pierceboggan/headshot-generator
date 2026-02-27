@@ -56,7 +56,7 @@ interface GenerationConfigOverrides {
   topP?: number;
 }
 
-const MODEL_NAME = "gemini-2.5-flash-image";
+const MODEL_NAME = "gemini-3.1-flash-image-preview";
 const GENERATE_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 const DEFAULT_GENERATION_CONFIG: Required<GenerationConfigOverrides> = {
   temperature: 0.95,
